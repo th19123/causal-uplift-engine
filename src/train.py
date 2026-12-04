@@ -127,6 +127,10 @@ def train_and_export(data_path: Path = DATA_PATH, model_path: Path = MODEL_PATH)
     val_auuc = compute_auuc(y_val, t_val, val_uplift)
     test_auuc = compute_auuc(y_test, t_test, test_uplift)
 
+    min_test_auuc = 40.0
+    if test_auuc <= min_test_auuc:
+        raise ValueError(f"Model quality gate failed: Test AUUC {test_auuc:.2f} <= {min_test_auuc}")
+
     model_path.parent.mkdir(parents=True, exist_ok=True)
     artifact = {
         "preprocessor": preprocessor,
