@@ -1,16 +1,16 @@
 # Causal Uplift & Targeting Engine
 
-An end-to-end causal uplift modeling and prediction service built on the Kevin Hillstrom MineThatData email marketing dataset (64,000 customer records). The project compares XGBoost S-Learner and T-Learner meta-learners to estimate individual treatment effects (uplift) and serves real-time targeting recommendations via FastAPI.
+Uplift modeling and email targeting API built on the Kevin Hillstrom MineThatData dataset (64,000 customer records). Compares XGBoost S-Learner and T-Learner models to estimate individual treatment effects and serves targeting predictions via FastAPI.
 
-## Methodology
+## Approach
 
-1. **Leak-Free Data Splitting:** Stratified 60% Train (38,400) / 20% Validation (12,800) / 20% Test (12,800) split, with `ColumnTransformer` (`StandardScaler` + `OneHotEncoder`) fit strictly on `X_train`.
-2. **Feature Engineering:** Added `log_history` ($\log(1 + \text{history})$), `spend_velocity` ($\frac{\text{history}}{\text{recency} + 1}$), and `both_mens_womens` ($\text{mens} \times \text{womens}$).
-3. **Fair Hyperparameter Tuning:** Both S-Learner and T-Learner were tuned across the same validation grid (`max_depth`, `learning_rate`, `min_child_weight`) using Validation AUUC.
-4. **Statistical Verification:** Evaluated on the held-out test set with 1,000 non-parametric bootstrap resamples to compute 95% confidence intervals and head-to-head significance.
-5. **Model Serving & Guardrails:** Packaged the winning S-Learner pipeline into `src/train.py` (with an automated `Test AUUC > 40.0` quality gate), `app/main.py` (FastAPI), and a 12-test `pytest` suite.
+- **Data split:** Stratified 60% train (38,400) / 20% validation (12,800) / 20% test (12,800) split. `ColumnTransformer` (`StandardScaler` + `OneHotEncoder`) is fit only on `X_train`.
+- **Features:** Added `log_history` ($\log(1 + \text{history})$), `spend_velocity` ($\frac{\text{history}}{\text{recency} + 1}$), and `both_mens_womens` ($\text{mens} \times \text{womens}$).
+- **Tuning:** Both S-Learner and T-Learner are tuned over the same validation grid (`max_depth`, `learning_rate`, `min_child_weight`) using validation AUUC.
+- **Evaluation:** Evaluated on the held-out test set with 1,000 bootstrap resamples for 95% confidence intervals.
+- **Serving:** The S-Learner pipeline is packaged in `src/train.py` (with a `Test AUUC > 40.0` check) and served via `app/main.py` with a 12-test `pytest` suite.
 
-## Key Results (Held-Out Test Set)
+## Results (Held-Out Test Set)
 
 | Model | Test AUUC | AUUC 95% CI | Test Uplift@10% | Uplift@10% 95% CI |
 | :--- | :---: | :---: | :---: | :---: |
@@ -79,7 +79,7 @@ This trains the S-Learner, verifies the `Test AUUC > 40.0` quality gate, and sav
 ```bash
 uvicorn app.main:app --reload
 ```
-Open `http://127.0.0.1:8000/docs` for interactive Swagger documentation, or send a `POST /predict` request:
+Open `http://127.0.0.1:8000/docs` for the Swagger docs, or send a `POST /predict` request:
 ```bash
 curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
