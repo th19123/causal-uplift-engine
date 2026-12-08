@@ -1,5 +1,4 @@
-# Incremental
-### Causal Uplift ML & Email Targeting API
+# Causal Uplift & Targeting Engine
 
 An end-to-end causal uplift modeling and prediction service built on the Kevin Hillstrom MineThatData email marketing dataset (64,000 customer records). The project compares XGBoost S-Learner and T-Learner meta-learners to estimate individual treatment effects (uplift) and serves real-time targeting recommendations via FastAPI.
 
