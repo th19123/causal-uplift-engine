@@ -80,8 +80,8 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(
-    title="Incremental — Causal Uplift ML & Email Targeting API",
-    description="Real-time counterfactual email uplift scoring powered by an XGBoost S-Learner.",
+    title="Causal Uplift & Targeting Engine",
+    description="Email uplift scoring and targeting recommendations using an XGBoost S-Learner.",
     version="1.0.0",
     lifespan=lifespan,
 )
