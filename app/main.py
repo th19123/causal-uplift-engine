@@ -51,6 +51,20 @@ class UpliftPrediction(BaseModel):
     recommended_action: Literal["Target", "Skip"]
 
 
+class BatchPredictRequest(BaseModel):
+    """Batch of customers to score for uplift targeting."""
+
+    customers: list[CustomerFeatures] = Field(..., min_length=1, max_length=1000)
+
+
+class BatchPredictResponse(BaseModel):
+    """Batch uplift predictions and summary counts."""
+
+    total_count: int
+    target_count: int
+    predictions: list[UpliftPrediction]
+
+
 def assign_quadrant(p0: float, p1: float) -> str:
     """Assign a customer to a behavioral quadrant using notebook thresholds."""
     tau = p1 - p0
@@ -87,12 +101,47 @@ app = FastAPI(
 )
 
 
-@app.get("/health")
-def health_check() -> dict:
-    """Return service health and loaded model metrics."""
+def _get_artifact_or_503() -> dict:
+    """Return loaded model artifact or raise HTTP 503."""
     artifact = getattr(app.state, "artifact", None)
     if artifact is None:
         raise HTTPException(status_code=503, detail="Model artifact not loaded. Run src/train.py.")
+    return artifact
+
+
+def _score_customers(artifact: dict, customers: list[CustomerFeatures]) -> list[UpliftPrediction]:
+    """Run vectorized counterfactual uplift scoring for one or more customers."""
+    raw_df = pd.DataFrame([c.model_dump() for c in customers])
+    engineered_df = engineer_features(raw_df)[artifact["feature_cols"]]
+    x_trans = artifact["preprocessor"].transform(engineered_df)
+    n = len(customers)
+
+    model = artifact["model"]
+    p0_arr = model.predict_proba(np.column_stack([x_trans, np.zeros(n)]))[:, 1]
+    p1_arr = model.predict_proba(np.column_stack([x_trans, np.ones(n)]))[:, 1]
+
+    results = []
+    for p0, p1 in zip(p0_arr, p1_arr):
+        p0_f, p1_f = float(p0), float(p1)
+        uplift = p1_f - p0_f
+        quadrant = assign_quadrant(p0_f, p1_f)
+        action: Literal["Target", "Skip"] = "Target" if quadrant == "Persuadables" else "Skip"
+        results.append(
+            UpliftPrediction(
+                p0_control=round(p0_f, 4),
+                p1_treated=round(p1_f, 4),
+                uplift=round(uplift, 4),
+                quadrant=quadrant,
+                recommended_action=action,
+            )
+        )
+    return results
+
+
+@app.get("/health")
+def health_check() -> dict:
+    """Return service health and loaded model metrics."""
+    artifact = _get_artifact_or_503()
     return {
         "status": "ok",
         "model_loaded": True,
@@ -103,25 +152,18 @@ def health_check() -> dict:
 @app.post("/predict", response_model=UpliftPrediction)
 def predict_uplift(customer: CustomerFeatures) -> UpliftPrediction:
     """Predict counterfactual visit probabilities, uplift, and targeting action."""
-    artifact = getattr(app.state, "artifact", None)
-    if artifact is None:
-        raise HTTPException(status_code=503, detail="Model artifact not loaded. Run src/train.py.")
+    artifact = _get_artifact_or_503()
+    return _score_customers(artifact, [customer])[0]
 
-    raw_df = pd.DataFrame([customer.model_dump()])
-    engineered_df = engineer_features(raw_df)[artifact["feature_cols"]]
-    x_trans = artifact["preprocessor"].transform(engineered_df)
 
-    model = artifact["model"]
-    p0 = float(model.predict_proba(np.column_stack([x_trans, np.zeros(1)]))[:, 1][0])
-    p1 = float(model.predict_proba(np.column_stack([x_trans, np.ones(1)]))[:, 1][0])
-    uplift = p1 - p0
-    quadrant = assign_quadrant(p0, p1)
-    action = "Target" if quadrant == "Persuadables" else "Skip"
-
-    return UpliftPrediction(
-        p0_control=round(p0, 4),
-        p1_treated=round(p1, 4),
-        uplift=round(uplift, 4),
-        quadrant=quadrant,
-        recommended_action=action,
+@app.post("/predict/batch", response_model=BatchPredictResponse)
+def predict_uplift_batch(request: BatchPredictRequest) -> BatchPredictResponse:
+    """Score a batch of customers and return predictions with target summary counts."""
+    artifact = _get_artifact_or_503()
+    predictions = _score_customers(artifact, request.customers)
+    target_count = sum(1 for p in predictions if p.recommended_action == "Target")
+    return BatchPredictResponse(
+        total_count=len(predictions),
+        target_count=target_count,
+        predictions=predictions,
     )

@@ -154,3 +154,70 @@ def test_missing_model_returns_503():
             app.state.artifact = original_artifact
     assert health_res.status_code == 503
     assert pred_res.status_code == 503
+
+
+def test_predict_batch_endpoint_valid():
+    """Verify POST /predict/batch scores multiple customers and returns summary counts."""
+    payload = {
+        "customers": [
+            {
+                "recency": 2,
+                "history": 250.0,
+                "mens": 1,
+                "womens": 1,
+                "zip_code": "Urban",
+                "newbie": 0,
+                "channel": "Web",
+            },
+            {
+                "recency": 10,
+                "history": 35.0,
+                "mens": 0,
+                "womens": 1,
+                "zip_code": "Rural",
+                "newbie": 1,
+                "channel": "Phone",
+            },
+        ]
+    }
+    with TestClient(app) as client:
+        response = client.post("/predict/batch", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_count"] == 2
+    assert 0 <= body["target_count"] <= 2
+    assert len(body["predictions"]) == 2
+    expected_targets = sum(1 for p in body["predictions"] if p["recommended_action"] == "Target")
+    assert body["target_count"] == expected_targets
+
+
+def test_predict_batch_endpoint_empty_list():
+    """Verify empty batch requests are rejected with HTTP 422."""
+    with TestClient(app) as client:
+        response = client.post("/predict/batch", json={"customers": []})
+    assert response.status_code == 422
+
+
+def test_predict_batch_missing_model_returns_503():
+    """Verify POST /predict/batch returns HTTP 503 when model artifact is unavailable."""
+    payload = {
+        "customers": [
+            {
+                "recency": 2,
+                "history": 100.0,
+                "mens": 1,
+                "womens": 0,
+                "zip_code": "Urban",
+                "newbie": 0,
+                "channel": "Web",
+            }
+        ]
+    }
+    with TestClient(app) as client:
+        original_artifact = app.state.artifact
+        try:
+            app.state.artifact = None
+            res = client.post("/predict/batch", json=payload)
+        finally:
+            app.state.artifact = original_artifact
+    assert res.status_code == 503

@@ -8,7 +8,7 @@ Uplift modeling and email targeting API built on the Kevin Hillstrom MineThatDat
 - **Features:** Added `log_history` ($\log(1 + \text{history})$), `spend_velocity` ($\frac{\text{history}}{\text{recency} + 1}$), and `both_mens_womens` ($\text{mens} \times \text{womens}$).
 - **Tuning:** S-Learner, T-Learner, and X-Learner are tuned over the same validation grid (`max_depth`, `learning_rate`, `min_child_weight`) using validation AUUC.
 - **Evaluation:** Evaluated on the held-out test set with 1,000 bootstrap resamples for 95% confidence intervals.
-- **Serving:** The S-Learner pipeline is packaged in `src/train.py` (with a `Test AUUC > 40.0` check) and served via `app/main.py` with a 12-test `pytest` suite.
+- **Serving:** The S-Learner pipeline is packaged in `src/train.py` (with a `Test AUUC > 40.0` check) and served via `app/main.py` with a 15-test `pytest` suite.
 
 ## Results (Held-Out Test Set)
 
@@ -45,7 +45,7 @@ Uplift modeling and email targeting API built on the Kevin Hillstrom MineThatDat
 causal-uplift-engine/
 ├── app/
 │   ├── __init__.py
-│   └── main.py              # FastAPI service (/health, /predict)
+│   └── main.py              # FastAPI service (/health, /predict, /predict/batch)
 ├── data/
 │   └── minethatdata.csv     # Hillstrom MineThatData dataset
 ├── notebooks/
